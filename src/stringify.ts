@@ -3,6 +3,7 @@
  * @since 2026-05-15 15:16:00
  */
 
+import { selfCloseTags } from './config';
 import { SyntaxKind } from './types';
 import type { IAttribute, INode, ITag } from './types';
 
@@ -64,13 +65,16 @@ function stringifyNode(node: INode): string {
 
 function stringifyTag(tag: ITag): string {
   if (tag.body === null) {
-    return stringifyOpenTag(tag, false);
+    return stringifyOpenTag(tag, '');
   }
   if (tag.name === '!--' || tag.name === '!' || tag.name === '') {
     return stringifySpecialTag(tag);
   }
 
-  const open = stringifyOpenTag(tag);
+  const open = stringifyOpenTag(
+    tag,
+    tag.body === void 0 && !selfCloseTags.has(tag.name) ? '/>' : '>',
+  );
   if (tag.body === void 0) {
     return open;
   }
@@ -89,9 +93,9 @@ function stringifySpecialTag(tag: ITag): string {
   return `<${body}${tag.close === null ? '' : '>'}`;
 }
 
-function stringifyOpenTag(tag: ITag, close = true): string {
+function stringifyOpenTag(tag: ITag, terminator = '>'): string {
   const attrs = tag.attributes.map(stringifyAttribute).join(' ');
-  return `<${tag.rawName}${attrs ? ` ${attrs}` : ''}${close ? '>' : ''}`;
+  return `<${tag.rawName}${attrs ? ` ${attrs}` : ''}${terminator}`;
 }
 
 function stringifyAttribute(attr: IAttribute): string {
