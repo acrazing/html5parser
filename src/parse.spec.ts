@@ -373,6 +373,27 @@ describe('parse options', () => {
   });
 });
 
+describe('malformed doctypes', () => {
+  it('parses a doctype without a name', () => {
+    const ast = parse('<!doctype>');
+    assert.strictEqual(ast.length, 1);
+    assertTagNode(ast[0]);
+    assert.strictEqual(ast[0].name, '!doctype');
+    assert.strictEqual(ast[0].open.value, '<!doctype>');
+    assert.deepStrictEqual(ast[0].attributes, []);
+  });
+
+  it('parses a doctype name without separating whitespace', () => {
+    const ast = parse('<!doctypea>');
+    assert.strictEqual(ast.length, 1);
+    assertTagNode(ast[0]);
+    assert.strictEqual(ast[0].name, '!doctype');
+    assert.strictEqual(ast[0].open.value, '<!doctypea>');
+    assert.strictEqual(ast[0].attributes.length, 1);
+    assert.strictEqual(ast[0].attributes[0].name.value, 'a');
+  });
+});
+
 describe('void elements', () => {
   for (const tagName of ['basefont', 'bgsound', 'command', 'frame', 'image', 'keygen']) {
     it(`parses ${tagName} as a void element`, () => {
