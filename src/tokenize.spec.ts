@@ -239,6 +239,23 @@ const cases: ICase[] = [
   },
 ];
 
+describe('malformed doctypes', () => {
+  it('recovers a missing doctype name', () => {
+    assert.deepStrictEqual(tokenize('<!doctype>'), [
+      fixedToken('!doctype', TokenKind.OpenTag, 1),
+      fixedToken('', TokenKind.OpenTagEnd, 9),
+    ]);
+  });
+
+  it('recovers missing whitespace before the doctype name', () => {
+    assert.deepStrictEqual(tokenize('<!doctypea>'), [
+      fixedToken('!doctype', TokenKind.OpenTag, 1),
+      fixedToken('a', TokenKind.AttrValueNq, 9),
+      fixedToken('', TokenKind.OpenTagEnd, 10),
+    ]);
+  });
+});
+
 describe('simple cases', () => {
   for (const _case of cases) {
     it(`case "${_case.name}"`, () => {
