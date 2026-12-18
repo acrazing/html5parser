@@ -457,12 +457,21 @@ function parseOpeningTag() {
   }
 }
 
-// Attribute names and unquoted values share InValueNq. A slash is part of
-// the value after '=' (including any intervening whitespace).
-function afterAttributeEquals() {
+// Names and unquoted values share InValueNq. Only disambiguate the slash
+// before '>' so interior slashes keep their existing token boundaries.
+function isTrailingValueSlash() {
+  if (buffer.charCodeAt(index + 1) !== Chars.Gt) {
+    return false;
+  }
   let last = tokens.length - 1;
-  if (tokens[last].type === TokenKind.Whitespace) {
-    last--;
+  if (state === State.InValueNq || sectionStart === index) {
+    // A path like /docs/ may already have emitted multiple adjacent pieces.
+    while (tokens[last].type === TokenKind.AttrValueNq) {
+      last--;
+    }
+    if (tokens[last].type === TokenKind.Whitespace) {
+      last--;
+    }
   }
   return tokens[last].type === TokenKind.AttrValueEq;
 }
@@ -472,7 +481,7 @@ function parseAfterOpenTag() {
     // <div >
     emitToken(TokenKind.Whitespace);
     emitToken(TokenKind.OpenTagEnd);
-  } else if (char === Chars.Sl && !afterAttributeEquals()) {
+  } else if (char === Chars.Sl && !isTrailingValueSlash()) {
     // <div /
     emitToken(TokenKind.Whitespace, State.ClosingOpenTag);
   } else if (char === Chars.Eq) {
@@ -496,7 +505,7 @@ function parseInValueNq() {
     // <div xxx>
     emitToken(TokenKind.AttrValueNq);
     emitToken(TokenKind.OpenTagEnd);
-  } else if (char === Chars.Sl && !afterAttributeEquals()) {
+  } else if (char === Chars.Sl && !isTrailingValueSlash()) {
     // <div xxx/
     emitToken(TokenKind.AttrValueNq, State.ClosingOpenTag);
   } else if (char === Chars.Eq) {

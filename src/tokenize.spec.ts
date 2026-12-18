@@ -131,6 +131,21 @@ const cases: ICase[] = [
     ],
   },
   {
+    name: 'interior URL slashes retain their token boundaries',
+    input: '<a href=/a/b/>',
+    tokens: [
+      token('a', TokenKind.OpenTag, 1),
+      token(' ', TokenKind.Whitespace),
+      token('href', TokenKind.AttrValueNq),
+      token('=', TokenKind.AttrValueEq),
+      token('/', TokenKind.AttrValueNq),
+      token('a', TokenKind.AttrValueNq),
+      token('/', TokenKind.AttrValueNq),
+      token('b/', TokenKind.AttrValueNq),
+      token('', TokenKind.OpenTagEnd),
+    ],
+  },
+  {
     name: 'normal doctype',
     input: '<!doctype html>',
     tokens: [
