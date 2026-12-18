@@ -35,7 +35,7 @@
   ],
   "scripts": {
     "clean": "rm -rf dist temp .cache",
-    "bundle": "tsup",
+    "bundle": "tsdown",
     "build": "run-s clean bundle",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -52,7 +52,6 @@
   },
   "homepage": "https://github.com/acrazing/html5parser#readme",
   "devDependencies": {
-    "@swc/core": "^1.15.33",
     "@types/fs-extra": "^11.0.4",
     "@types/node": "^25.8.0",
     "fs-extra": "^11.3.5",
@@ -60,7 +59,7 @@
     "lint-staged": "^17.0.4",
     "npm-run-all2": "^8.0.4",
     "prettier": "^3.8.3",
-    "tsup": "^8.5.1",
+    "tsdown": "^0.23.10",
     "typescript": "^6.0.3",
     "vite": "^8.0.13",
     "vitest": "^4.1.6"

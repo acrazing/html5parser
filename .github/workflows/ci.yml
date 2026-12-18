@@ -34,3 +34,8 @@ jobs:
 
       - name: Check types
         run: yarn typecheck
+
+      - name: Build and verify package entry points
+        run: |
+          yarn build
+          node scripts/check-build.mjs
