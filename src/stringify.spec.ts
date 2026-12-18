@@ -100,6 +100,15 @@ describe('stringify', () => {
     assert.strictEqual(stringify(ast), '<a href="link" target="_blank">Link</a>');
   });
 
+  it('serializes self-closed non-void tags with a trailing slash', () => {
+    assert.strictEqual(
+      stringify(parse('<svg><rect width="10" height="10"/><circle r="5"/></svg>')),
+      '<svg><rect width="10" height="10"/><circle r="5"/></svg>',
+    );
+    assert.strictEqual(stringify(parse('<svg/><p>x</p>')), '<svg/><p>x</p>');
+    assert.strictEqual(stringify(parse('<MyIcon/><span>a</span>')), '<MyIcon/><span>a</span>');
+  });
+
   it('preserves missing close tags from the AST shape', () => {
     assert.strictEqual(stringify(parse('<div>Text')), '<div>Text');
   });
