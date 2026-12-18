@@ -4,7 +4,7 @@
  */
 
 import { SyntaxKind } from './types';
-import type { INode } from './types';
+import type { INode, ITag } from './types';
 
 /**
  * Visitor callbacks used while walking an AST.
@@ -20,21 +20,37 @@ export interface WalkOptions {
   leave?(node: INode, parent: INode | undefined, index: number): void;
 }
 
-function visit(node: INode, parent: INode | undefined, index: number, options: WalkOptions) {
-  options.enter && options.enter(node, parent, index);
-  if (node.type === SyntaxKind.Tag && Array.isArray(node.body)) {
-    for (let i = 0; i < node.body.length; i++) {
-      visit(node.body[i], node, i, options);
-    }
-  }
-  options.leave && options.leave(node, parent, index);
-}
-
 /**
  * Traverse an AST depth-first.
  */
 export function walk(ast: INode[], options: WalkOptions) {
-  for (let i = 0; i < ast.length; i++) {
-    visit(ast[i], void 0, i, options);
+  const parents: (ITag | undefined)[] = [];
+  const indices: number[] = [];
+  let parent: ITag | undefined;
+  let index = 0;
+  while (true) {
+    // Callbacks can replace the remaining children during traversal.
+    const siblings = parent ? parent.body : ast;
+    let node: INode;
+    if (siblings && index < siblings.length) {
+      node = siblings[index];
+      options.enter?.(node, parent, index);
+      if (node.type === SyntaxKind.Tag && Array.isArray(node.body) && node.body.length) {
+        parents.push(parent);
+        indices.push(index);
+        parent = node;
+        index = 0;
+        continue;
+      }
+    } else {
+      if (!parent) {
+        return;
+      }
+      node = parent;
+      parent = parents.pop();
+      index = indices.pop()!;
+    }
+    options.leave?.(node, parent, index);
+    index++;
   }
 }

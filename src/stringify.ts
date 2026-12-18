@@ -6,6 +6,7 @@
 import { selfCloseTags } from './config';
 import { SyntaxKind } from './types';
 import type { IAttribute, INode, ITag } from './types';
+import { walk } from './walk';
 
 /**
  * Set a tag attribute and keep attributeMap in sync when it exists.
@@ -50,25 +51,33 @@ export function removeAttribute(tag: ITag, name: string): void {
  * Serialize parsed AST nodes back to HTML.
  */
 export function stringify(ast: INode | INode[]): string {
-  if (Array.isArray(ast)) {
-    return ast.map(stringifyNode).join('');
-  }
-  return stringifyNode(ast);
+  const parts: string[] = [];
+  walk(Array.isArray(ast) ? ast : [ast], {
+    enter(node) {
+      parts.push(node.type === SyntaxKind.Text ? node.value : stringifyTagStart(node));
+    },
+    leave(node) {
+      if (node.type === SyntaxKind.Text || node.body === null || node.close === null) {
+        return;
+      }
+      if (node.name === '!--') {
+        parts.push('-->');
+      } else if (node.name === '!' || node.name === '') {
+        parts.push('>');
+      } else if (node.body) {
+        parts.push(`</${node.rawName}>`);
+      }
+    },
+  });
+  return parts.join('');
 }
 
-function stringifyNode(node: INode): string {
-  if (node.type === SyntaxKind.Text) {
-    return node.value;
-  }
-  return stringifyTag(node);
-}
-
-function stringifyTag(tag: ITag): string {
+function stringifyTagStart(tag: ITag): string {
   if (tag.body === null) {
     return stringifyOpenTag(tag, '');
   }
   if (tag.name === '!--' || tag.name === '!' || tag.name === '') {
-    return stringifySpecialTag(tag);
+    return '<' + tag.name;
   }
 
   if (tag.body === void 0) {
@@ -81,19 +90,7 @@ function stringifyTag(tag: ITag): string {
     const lastValue = tag.attributes[tag.attributes.length - 1]?.value;
     return stringifyOpenTag(tag, lastValue && lastValue.quote === void 0 ? ' />' : '/>');
   }
-  const close = tag.close === null ? '' : `</${tag.rawName}>`;
-  return stringifyOpenTag(tag) + stringify(tag.body) + close;
-}
-
-function stringifySpecialTag(tag: ITag): string {
-  const body = tag.body ? stringify(tag.body) : '';
-  if (tag.name === '!--') {
-    return `<!--${body}${tag.close === null ? '' : '-->'}`;
-  }
-  if (tag.name === '!') {
-    return `<!${body}${tag.close === null ? '' : '>'}`;
-  }
-  return `<${body}${tag.close === null ? '' : '>'}`;
+  return stringifyOpenTag(tag);
 }
 
 function stringifyOpenTag(tag: ITag, terminator = '>'): string {
