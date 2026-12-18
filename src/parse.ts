@@ -14,6 +14,7 @@ import { walk } from './walk';
 interface IContext {
   parent: IContext | undefined;
   tag: ITag;
+  svgChildren: boolean;
 }
 
 /**
@@ -79,7 +80,14 @@ function pushNode(_node: ITag | IText) {
 }
 
 function pushTagChain(tag: ITag) {
-  tagChain = { parent: tagChain, tag: tag };
+  // Children of SVG integration points use HTML rules again.
+  const svgChildren =
+    tag.name === 'svg' ||
+    (tagChain?.svgChildren === true &&
+      tag.name !== 'foreignobject' &&
+      tag.name !== 'desc' &&
+      tag.name !== 'title');
+  tagChain = { parent: tagChain, tag, svgChildren };
   node = void 0;
 }
 
@@ -172,7 +180,11 @@ function parseOpenTag() {
       return;
     } else {
       token = tokens[++index];
-      if (token.type !== TokenKind.OpenTagEnd) {
+      if (token.type === TokenKind.OpenTagEnd) {
+        if (tag.name === '!--') {
+          tag.body = [];
+        }
+      } else {
         node = createLiteral();
         tag.body = [node];
         while (++index < count) {
@@ -194,7 +206,8 @@ function parseOpenTag() {
     if (token.type === TokenKind.OpenTagEnd) {
       tag.end = tag.open.end = token.end + 1;
       tag.open.value = buffer.substring(tag.open.start, tag.open.end);
-      if (token.value === '' && !selfCloseTags.has(tag.name)) {
+      const svgImage = tag.name === 'image' && tagChain?.svgChildren;
+      if (token.value === '' && (svgImage || !selfCloseTags.has(tag.name))) {
         tag.body = [];
         pushTagChain(tag);
       } else {

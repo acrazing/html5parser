@@ -42,6 +42,18 @@ describe('stringify', () => {
     assert.strictEqual(stringify(parse(input)), input);
   });
 
+  it('preserves empty comments before other nodes', () => {
+    const html = '<!----><p>ok</p>';
+    const ast = parse(html);
+    expect(ast).toMatchObject([{ name: '!--', body: [] }, { name: 'p' }]);
+    assert.strictEqual(stringify(ast), html);
+  });
+
+  it('preserves trailing slashes in unquoted URLs and the end of the link', () => {
+    const html = '<img src=x/><a href=/docs/>More</a> text';
+    assert.strictEqual(stringify(parse(html)), html);
+  });
+
   it('serializes a single node', () => {
     const ast = parse('<span>Text</span>');
     assert.strictEqual(stringify(ast[0]), '<span>Text</span>');
@@ -116,6 +128,11 @@ describe('stringify', () => {
 
   it('keeps self-closed SVG images separate from their siblings', () => {
     const html = '<svg><image href="a"/><circle/></svg>';
+    assert.strictEqual(stringify(parse(html)), html);
+  });
+
+  it('keeps paired SVG images separate from their siblings', () => {
+    const html = '<svg><image href="x"></image><circle/></svg>';
     assert.strictEqual(stringify(parse(html)), html);
   });
 

@@ -119,6 +119,18 @@ const cases: ICase[] = [
     ],
   },
   {
+    name: 'trailing slash in an unquoted attribute value',
+    input: '<img src=x/>',
+    tokens: [
+      token('img', TokenKind.OpenTag, 1),
+      token(' ', TokenKind.Whitespace),
+      token('src', TokenKind.AttrValueNq),
+      token('=', TokenKind.AttrValueEq),
+      token('x/', TokenKind.AttrValueNq),
+      token('', TokenKind.OpenTagEnd),
+    ],
+  },
+  {
     name: 'normal doctype',
     input: '<!doctype html>',
     tokens: [

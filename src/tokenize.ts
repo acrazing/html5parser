@@ -114,6 +114,7 @@ export interface TokenizeOptions {
 }
 
 interface ICodePoints {
+  name: string;
   lower: number[];
   upper: number[];
   length: number;
@@ -135,6 +136,7 @@ let tokenizeOptions: Required<TokenizeOptions>;
 
 function makeCodePoints(input: string): ICodePoints {
   return {
+    name: input,
     lower: input
       .toLowerCase()
       .split('')
@@ -406,6 +408,9 @@ function parseBeforeOpenTag() {
     if (char === Chars.Sl) {
       state = State.ClosingTag;
       sectionStart = index + 1;
+    } else if (char === Chars.Lt && textEndTag?.name === 'textarea') {
+      // The second '<' in "<</textarea>" can start the actual end tag.
+      emitToken(TokenKind.Literal);
     } else {
       state = State.Literal;
     }
@@ -452,12 +457,22 @@ function parseOpeningTag() {
   }
 }
 
+// Attribute names and unquoted values share InValueNq. A slash is part of
+// the value after '=' (including any intervening whitespace).
+function afterAttributeEquals() {
+  let last = tokens.length - 1;
+  if (tokens[last].type === TokenKind.Whitespace) {
+    last--;
+  }
+  return tokens[last].type === TokenKind.AttrValueEq;
+}
+
 function parseAfterOpenTag() {
   if (char === Chars.Gt) {
     // <div >
     emitToken(TokenKind.Whitespace);
     emitToken(TokenKind.OpenTagEnd);
-  } else if (char === Chars.Sl) {
+  } else if (char === Chars.Sl && !afterAttributeEquals()) {
     // <div /
     emitToken(TokenKind.Whitespace, State.ClosingOpenTag);
   } else if (char === Chars.Eq) {
@@ -481,7 +496,7 @@ function parseInValueNq() {
     // <div xxx>
     emitToken(TokenKind.AttrValueNq);
     emitToken(TokenKind.OpenTagEnd);
-  } else if (char === Chars.Sl) {
+  } else if (char === Chars.Sl && !afterAttributeEquals()) {
     // <div xxx/
     emitToken(TokenKind.AttrValueNq, State.ClosingOpenTag);
   } else if (char === Chars.Eq) {
