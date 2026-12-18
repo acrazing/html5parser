@@ -120,6 +120,12 @@ interface ICodePoints {
   length: number;
 }
 
+interface ITextTag {
+  mode: TextMode;
+  endTag: ICodePoints;
+  scriptingOnly: boolean;
+}
+
 let state: State;
 let buffer: string;
 let bufSize: number;
@@ -130,8 +136,7 @@ let char: number;
 let offset: number;
 let textMode: TextMode;
 let textEndTag: ICodePoints | undefined;
-let pendingTextMode: TextMode;
-let pendingTextTag: string;
+let pendingTextTag: ITextTag | undefined;
 let tokenizeOptions: Required<TokenizeOptions>;
 
 function makeCodePoints(input: string): ICodePoints {
@@ -150,6 +155,19 @@ function makeCodePoints(input: string): ICodePoints {
 }
 
 const doctype = makeCodePoints('!doctype');
+
+// Only the fixed set of special text elements needs an end-tag matcher.
+const textTags = new Map<string, ITextTag>();
+function registerTextTags(names: Set<string>, mode: TextMode, scriptingOnly = false) {
+  for (const name of names) {
+    textTags.set(name, { mode, endTag: makeCodePoints(name), scriptingOnly });
+  }
+}
+registerTextTags(rcDataTags, TextMode.RcData);
+registerTextTags(rawTextTags, TextMode.RawText);
+registerTextTags(scriptDataTags, TextMode.ScriptData);
+registerTextTags(plainTextTags, TextMode.PlainText);
+registerTextTags(scriptingRawTextTags, TextMode.RawText, true);
 
 const enum Chars {
   _S = 32, // ' '
@@ -195,46 +213,21 @@ function init(input: string, options: Required<TokenizeOptions>) {
   offset = 0;
   textMode = TextMode.Data;
   textEndTag = void 0;
-  pendingTextMode = TextMode.Data;
-  pendingTextTag = '';
+  pendingTextTag = void 0;
   tokenizeOptions = options;
 }
 
-function getTextMode(tagName: string): TextMode {
-  if (rcDataTags.has(tagName)) {
-    return TextMode.RcData;
-  }
-  if (rawTextTags.has(tagName)) {
-    return TextMode.RawText;
-  }
-  if (scriptDataTags.has(tagName)) {
-    return TextMode.ScriptData;
-  }
-  if (plainTextTags.has(tagName)) {
-    return TextMode.PlainText;
-  }
-  if (tokenizeOptions.scriptingEnabled && scriptingRawTextTags.has(tagName)) {
-    return TextMode.RawText;
-  }
-  return TextMode.Data;
-}
-
-function setPendingTextMode(tagName: string) {
-  pendingTextTag = tagName;
-  pendingTextMode = getTextMode(tagName);
-}
-
 function activatePendingTextMode(openTagEnd: string) {
-  if (openTagEnd !== '/' && pendingTextMode !== TextMode.Data) {
-    textMode = pendingTextMode;
-    textEndTag = makeCodePoints(pendingTextTag);
-    if (pendingTextTag === 'textarea' && buffer.charCodeAt(sectionStart) === Chars._N) {
+  const tag = pendingTextTag;
+  pendingTextTag = void 0;
+  if (tag && openTagEnd !== '/' && (!tag.scriptingOnly || tokenizeOptions.scriptingEnabled)) {
+    textMode = tag.mode;
+    textEndTag = tag.endTag;
+    if (textEndTag.name === 'textarea' && buffer.charCodeAt(sectionStart) === Chars._N) {
       sectionStart++;
       index++;
     }
   }
-  pendingTextMode = TextMode.Data;
-  pendingTextTag = '';
 }
 
 function resetTextMode() {
@@ -372,7 +365,7 @@ function emitToken(kind: TokenKind, newState = state, end = index) {
     value = value.replace(/\0/g, '\ufffd');
   }
   if (kind === TokenKind.OpenTag) {
-    setPendingTextMode(value);
+    pendingTextTag = textTags.get(value);
   }
   if (kind === TokenKind.CloseTag) {
     resetTextMode();
@@ -393,11 +386,20 @@ function emitToken(kind: TokenKind, newState = state, end = index) {
   }
 }
 
+// The main loop advances once more after each state handler. Leave it at
+// the last character on a miss so the normal EOF handling still runs.
+function skipTo(delimiter: string) {
+  const next = buffer.indexOf(delimiter, index + 1);
+  index = next < 0 ? bufSize - 1 : next;
+  return next >= 0;
+}
+
 function parseLiteral() {
   if (textMode === TextMode.PlainText) {
+    index = bufSize - 1;
     return;
   }
-  if (char === Chars.Lt) {
+  if (char === Chars.Lt || skipTo('<')) {
     // <
     emitToken(TokenKind.Literal, State.BeforeOpenTag);
   }
@@ -519,14 +521,14 @@ function parseInValueNq() {
 }
 
 function parseInValueSq() {
-  if (char === Chars.Sq) {
+  if (char === Chars.Sq || skipTo("'")) {
     // <div 'xxx'
     emitToken(TokenKind.AttrValueSq, State.AfterOpenTag, index + 1);
   }
 }
 
 function parseInValueDq() {
-  if (char === Chars.Dq) {
+  if (char === Chars.Dq || skipTo('"')) {
     // <div "xxx", problem same to Sq
     emitToken(TokenKind.AttrValueDq, State.AfterOpenTag, index + 1);
   }

@@ -51,25 +51,25 @@ export function removeAttribute(tag: ITag, name: string): void {
  * Serialize parsed AST nodes back to HTML.
  */
 export function stringify(ast: INode | INode[]): string {
-  const parts: string[] = [];
+  let html = '';
   walk(Array.isArray(ast) ? ast : [ast], {
     enter(node) {
-      parts.push(node.type === SyntaxKind.Text ? node.value : stringifyTagStart(node));
+      html += node.type === SyntaxKind.Text ? node.value : stringifyTagStart(node);
     },
     leave(node) {
       if (node.type === SyntaxKind.Text || node.body === null || node.close === null) {
         return;
       }
       if (node.name === '!--') {
-        parts.push('-->');
+        html += '-->';
       } else if (node.name === '!' || node.name === '') {
-        parts.push('>');
+        html += '>';
       } else if (node.body) {
-        parts.push(`</${node.rawName}>`);
+        html += `</${node.rawName}>`;
       }
     },
   });
-  return parts.join('');
+  return html;
 }
 
 function stringifyTagStart(tag: ITag): string {
@@ -94,6 +94,9 @@ function stringifyTagStart(tag: ITag): string {
 }
 
 function stringifyOpenTag(tag: ITag, terminator = '>'): string {
+  if (!tag.attributes.length) {
+    return `<${tag.rawName}${terminator}`;
+  }
   const attrs = tag.attributes.map(stringifyAttribute).join(' ');
   return `<${tag.rawName}${attrs ? ` ${attrs}` : ''}${terminator}`;
 }

@@ -413,6 +413,24 @@ describe('malformed doctypes', () => {
   });
 });
 
+describe('end tag lookup', () => {
+  it('keeps nested names and implicit closures in sync after a stray end tag', () => {
+    const html = '<div><div></x><i></div></i><li>a<li>b</li></div><span>c</span>';
+    expect(parse(html)).toMatchObject([
+      {
+        name: 'div',
+        body: [
+          { name: 'div', body: [{ name: 'i', close: null }], close: { value: '</div>' } },
+          { name: 'li', close: null },
+          { name: 'li', close: { value: '</li>' } },
+        ],
+        close: { value: '</div>' },
+      },
+      { name: 'span', body: [{ value: 'c' }], close: { value: '</span>' } },
+    ]);
+  });
+});
+
 describe('unquoted URLs', () => {
   for (const url of ['/docs/', ' /', '/search?q=docs/']) {
     it(`keeps the URL and link boundaries for href=${url}`, () => {

@@ -300,6 +300,19 @@ describe('malformed doctypes', () => {
 });
 
 describe('simple cases', () => {
+  it('preserves offsets when scanning long text and quoted values through EOF', () => {
+    const content = '文本 <&> '.repeat(100);
+    for (const quote of ["'", '"']) {
+      const input = '<a x=' + quote + content;
+      assert.deepStrictEqual(
+        tokenize(input).pop(),
+        fixedToken(quote + content, TokenKind.Literal, 5),
+      );
+    }
+    const text = '文本 & '.repeat(100);
+    assert.deepStrictEqual(tokenize(text), [fixedToken(text, TokenKind.Literal, 0)]);
+  });
+
   for (const _case of cases) {
     it(`case "${_case.name}"`, () => {
       const tokens = tokenize(_case.input);
