@@ -254,6 +254,22 @@ describe('malformed doctypes', () => {
       fixedToken('', TokenKind.OpenTagEnd, 10),
     ]);
   });
+
+  it('emits the full doctype name at EOF', () => {
+    assert.deepStrictEqual(tokenize('<!DOCTYPEa='), [
+      fixedToken('!doctype', TokenKind.OpenTag, 1),
+      fixedToken('a=', TokenKind.AttrValueNq, 9),
+    ]);
+  });
+
+  it('treats a slash as a name character even after whitespace', () => {
+    assert.deepStrictEqual(tokenize('<!DOCTYPE />'), [
+      fixedToken('!doctype', TokenKind.OpenTag, 1),
+      fixedToken(' ', TokenKind.Whitespace, 9),
+      fixedToken('/', TokenKind.AttrValueNq, 10),
+      fixedToken('', TokenKind.OpenTagEnd, 11),
+    ]);
+  });
 });
 
 describe('simple cases', () => {

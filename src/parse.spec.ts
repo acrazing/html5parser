@@ -392,6 +392,25 @@ describe('malformed doctypes', () => {
     assert.strictEqual(ast[0].attributes.length, 1);
     assert.strictEqual(ast[0].attributes[0].name.value, 'a');
   });
+
+  it('keeps punctuation in the doctype name without swallowing the next tag', () => {
+    const declaration = '<!DoCtYpE"ab=/>';
+    const [doctype, next] = parse(declaration + '<p>x</p>');
+    assertTagNode(doctype);
+    assert.strictEqual(doctype.open.value, declaration);
+    assert.strictEqual(doctype.attributes[0].name.value, '"ab=/');
+    assertTagNode(next);
+    assert.strictEqual(next.name, 'p');
+    assert.strictEqual(next.start, declaration.length);
+  });
+
+  it('replaces null characters in doctype names while keeping the original source', () => {
+    const input = '<!DOCTYPEa\0b\0>';
+    const [doctype] = parse(input);
+    assertTagNode(doctype);
+    assert.strictEqual(doctype.open.value, input);
+    assert.strictEqual(doctype.attributes[0].name.value, 'a\ufffdb\ufffd');
+  });
 });
 
 describe('void elements', () => {

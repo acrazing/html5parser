@@ -22,6 +22,8 @@ const enum State {
   ClosingOpenTag,
   OpeningSpecial,
   OpeningDoctype,
+  BeforeDoctypeName,
+  InDoctypeName,
   OpeningNormalComment,
   InNormalComment,
   InShortComment,
@@ -283,6 +285,12 @@ export function tokenize(input: string, options: TokenizeOptions = {}): IToken[]
       case State.OpeningDoctype:
         parseOpeningDoctype();
         break;
+      case State.BeforeDoctypeName:
+        parseBeforeDoctypeName();
+        break;
+      case State.InDoctypeName:
+        parseInDoctypeName();
+        break;
       case State.OpeningNormalComment:
         parseOpeningNormalComment();
         break;
@@ -318,6 +326,10 @@ export function tokenize(input: string, options: TokenizeOptions = {}): IToken[]
     case State.OpeningTag:
       emitToken(TokenKind.OpenTag);
       break;
+    case State.InDoctypeName:
+      emitToken(TokenKind.AttrValueNq);
+      break;
+    case State.BeforeDoctypeName:
     case State.AfterOpenTag:
       break;
     case State.OpeningSpecial:
@@ -354,6 +366,8 @@ function emitToken(kind: TokenKind, newState = state, end = index) {
   let value = buffer.substring(sectionStart, end);
   if (kind === TokenKind.OpenTag || kind === TokenKind.CloseTag) {
     value = value.toLowerCase();
+  } else if (state === State.InDoctypeName && kind === TokenKind.AttrValueNq) {
+    value = value.replace(/\0/g, '\ufffd');
   }
   if (kind === TokenKind.OpenTag) {
     setPendingTextMode(value);
@@ -523,15 +537,9 @@ function parseOpeningSpecial() {
 function parseOpeningDoctype() {
   offset = index - sectionStart;
   if (offset === doctype.length) {
-    // <!d, <!d , start: 0, index: 2
-    if (isWhiteSpace()) {
-      emitToken(TokenKind.OpenTag, State.AfterOpenTag);
-    } else {
-      // Missing whitespace before the doctype name is a parse error in the
-      // HTML specification, but the tokenizer recovers and still emits the name.
-      emitToken(TokenKind.OpenTag, State.AfterOpenTag);
-      index--;
-    }
+    emitToken(TokenKind.OpenTag, State.BeforeDoctypeName);
+    // Recover a missing separator without skipping the first name character.
+    parseBeforeDoctypeName();
   } else if (char === Chars.Gt) {
     // <!DOCT>
     emitToken(TokenKind.OpenTag, void 0, sectionStart + 1);
@@ -540,6 +548,25 @@ function parseOpeningDoctype() {
   } else if (doctype.lower[offset] !== char && doctype.upper[offset] !== char) {
     // <!DOCX...
     emitToken(TokenKind.OpenTag, State.InShortComment, sectionStart + 1);
+  }
+}
+
+function parseBeforeDoctypeName() {
+  if (!isWhiteSpace()) {
+    emitToken(TokenKind.Whitespace, State.InDoctypeName);
+    if (char === Chars.Gt) {
+      emitToken(TokenKind.OpenTagEnd);
+    }
+  }
+}
+
+function parseInDoctypeName() {
+  // Quotes, slashes and equals signs are ordinary characters in a doctype name.
+  if (char === Chars.Gt) {
+    emitToken(TokenKind.AttrValueNq);
+    emitToken(TokenKind.OpenTagEnd);
+  } else if (isWhiteSpace()) {
+    emitToken(TokenKind.AttrValueNq, State.AfterOpenTag);
   }
 }
 
