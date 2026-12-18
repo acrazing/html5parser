@@ -109,6 +109,20 @@ describe('stringify', () => {
     assert.strictEqual(stringify(parse('<MyIcon/><span>a</span>')), '<MyIcon/><span>a</span>');
   });
 
+  it('separates the closing slash from a final unquoted attribute value', () => {
+    const html = '<svg><rect width=10 /><circle r=5 hidden/></svg>';
+    assert.strictEqual(stringify(parse(html)), html);
+  });
+
+  it('keeps self-closed SVG images separate from their siblings', () => {
+    const html = '<svg><image href="a"/><circle/></svg>';
+    assert.strictEqual(stringify(parse(html)), html);
+  });
+
+  it('still normalizes HTML void elements without a slash', () => {
+    assert.strictEqual(stringify(parse('<IMG src=x /><br/><image>')), '<IMG src=x><br><image>');
+  });
+
   it('preserves missing close tags from the AST shape', () => {
     assert.strictEqual(stringify(parse('<div>Text')), '<div>Text');
   });

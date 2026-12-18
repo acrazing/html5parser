@@ -71,15 +71,18 @@ function stringifyTag(tag: ITag): string {
     return stringifySpecialTag(tag);
   }
 
-  const open = stringifyOpenTag(
-    tag,
-    tag.body === void 0 && !selfCloseTags.has(tag.name) ? '/>' : '>',
-  );
   if (tag.body === void 0) {
-    return open;
+    // The legacy HTML void name "image" is also an SVG element.
+    const selfClosedImage = tag.name === 'image' && tag.open.value.endsWith('/>');
+    if (selfCloseTags.has(tag.name) && !selfClosedImage) {
+      return stringifyOpenTag(tag);
+    }
+    // A slash next to an unquoted value becomes part of that value in HTML.
+    const lastValue = tag.attributes[tag.attributes.length - 1]?.value;
+    return stringifyOpenTag(tag, lastValue && lastValue.quote === void 0 ? ' />' : '/>');
   }
   const close = tag.close === null ? '' : `</${tag.rawName}>`;
-  return open + stringify(tag.body) + close;
+  return stringifyOpenTag(tag) + stringify(tag.body) + close;
 }
 
 function stringifySpecialTag(tag: ITag): string {
