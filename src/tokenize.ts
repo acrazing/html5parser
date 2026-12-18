@@ -527,7 +527,10 @@ function parseOpeningDoctype() {
     if (isWhiteSpace()) {
       emitToken(TokenKind.OpenTag, State.AfterOpenTag);
     } else {
-      unexpected();
+      // Missing whitespace before the doctype name is a parse error in the
+      // HTML specification, but the tokenizer recovers and still emits the name.
+      emitToken(TokenKind.OpenTag, State.AfterOpenTag);
+      index--;
     }
   } else if (char === Chars.Gt) {
     // <!DOCT>
