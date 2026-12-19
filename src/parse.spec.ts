@@ -37,7 +37,6 @@ export function tag(
     name: name,
     rawName: rawName,
     attributes: attributes,
-    attributeMap: undefined,
     body: body,
     close: close,
   };
@@ -347,11 +346,9 @@ describe('parse cases', () => {
   }
 });
 
-describe('parse options', () => {
-  it('should setAttributeMap', () => {
-    const ast = parse(`<div same="1" diff="2" same="3" />`, {
-      setAttributeMap: true,
-    });
+describe('tag attributes', () => {
+  it('keeps duplicate attributes in source order', () => {
+    const ast = parse('<div same="1" diff="2" same="3" />');
     const div = tag(
       '<div same="1" diff="2" same="3" />',
       'div',
@@ -365,11 +362,7 @@ describe('parse options', () => {
       null,
       0,
     );
-    div.attributeMap = {
-      same: div.attributes[2],
-      diff: div.attributes[1],
-    };
-    expect(ast).toEqual([div]);
+    assert.deepStrictEqual(ast, [div]);
   });
 });
 

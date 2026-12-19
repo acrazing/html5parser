@@ -1,22 +1,22 @@
 import * as assert from 'node:assert';
 import { parse } from './parse';
-import { stringify } from './stringify';
+import { getAttribute, stringify } from './stringify';
 import { SyntaxKind } from './types';
 import type { INode } from './types';
 import { walk } from './walk';
 
 describe('depth-first traversal', () => {
-  it('handles 10,000 nested tags with attribute maps, callbacks and serialization', () => {
+  it('handles 10,000 nested tags with attribute lookups, callbacks and serialization', () => {
     const depth = 10_000;
     const html = '<div id="x">'.repeat(depth) + 'text' + '</div>'.repeat(depth);
-    const ast = parse(html, { setAttributeMap: true });
+    const ast = parse(html);
     let entered = 0;
     let left = 0;
     walk(ast, {
       enter(node) {
         entered++;
         if (node.type === SyntaxKind.Tag) {
-          assert.strictEqual(node.attributeMap?.id.value?.value, 'x');
+          assert.strictEqual(getAttribute(node, 'id')?.value?.value, 'x');
         }
       },
       leave() {

@@ -21,10 +21,6 @@ interface IContext {
  */
 export interface ParseOptions {
   /**
-   * Populate each tag node with an attribute lookup map.
-   */
-  setAttributeMap?: boolean;
-  /**
    * Treat noscript content as RAWTEXT when true, matching HTML parsers with scripting enabled.
    */
   scriptingEnabled?: boolean;
@@ -124,7 +120,6 @@ function createTag(): ITag {
     name: token.value,
     rawName: buffer.substring(token.start, token.end),
     attributes: [],
-    attributeMap: void 0,
     body: null,
     close: null,
   };
@@ -172,13 +167,6 @@ function unexpected() {
   );
 }
 
-function buildAttributeMap(tag: ITag) {
-  tag.attributeMap = {};
-  for (const attr of tag.attributes) {
-    tag.attributeMap[attr.name.value] = attr;
-  }
-}
-
 const enum OpenTagState {
   BeforeAttr,
   InName,
@@ -187,7 +175,7 @@ const enum OpenTagState {
   InValue,
 }
 
-function parseOpenTag(): ITag {
+function parseOpenTag() {
   let state = OpenTagState.BeforeAttr;
 
   let attr: IAttribute = void 0 as any;
@@ -197,7 +185,7 @@ function parseOpenTag(): ITag {
   if (tag.name === '' || tag.name === '!' || tag.name === '!--') {
     tag.open.value = '<' + tag.open.value;
     if (index === count) {
-      return tag;
+      return;
     } else {
       token = tokens[++index];
       if (token.type === TokenKind.OpenTagEnd) {
@@ -219,7 +207,7 @@ function parseOpenTag(): ITag {
       tag.close = createLiteral(token.start, token.end + 1, `${token.value}>`);
       tag.end = tag.close.end;
     }
-    return tag;
+    return;
   }
   while (++index < count) {
     token = tokens[index];
@@ -277,7 +265,6 @@ function parseOpenTag(): ITag {
       }
     }
   }
-  return tag;
 }
 
 function parseCloseTag() {
@@ -316,7 +303,6 @@ function parseCloseTag() {
  * Parse an HTML string into an AST.
  */
 export function parse(input: string, options?: ParseOptions): INode[] {
-  const setAttributeMap = options?.setAttributeMap;
   init(input, options);
   while (index < count) {
     token = tokens[index];
@@ -329,14 +315,10 @@ export function parse(input: string, options?: ParseOptions): INode[] {
           appendLiteral(node);
         }
         break;
-      case TokenKind.OpenTag: {
+      case TokenKind.OpenTag:
         node = void 0;
-        const tag = parseOpenTag();
-        if (setAttributeMap) {
-          buildAttributeMap(tag);
-        }
+        parseOpenTag();
         break;
-      }
       case TokenKind.CloseTag:
         node = void 0;
         parseCloseTag();

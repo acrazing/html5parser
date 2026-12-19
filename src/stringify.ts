@@ -9,10 +9,17 @@ import type { IAttribute, INode, ITag } from './types';
 import { walk } from './walk';
 
 /**
- * Set a tag attribute and keep attributeMap in sync when it exists.
+ * Return the first attribute with this exact name, or undefined if absent.
+ */
+export function getAttribute(tag: ITag, name: string): IAttribute | undefined {
+  return tag.attributes.find((attr) => attr.name.value === name);
+}
+
+/**
+ * Update the first attribute with this exact name or append a new one.
  */
 export function setAttribute(tag: ITag, name: string, value?: string): void {
-  const attr = findAttribute(tag, name);
+  const attr = getAttribute(tag, name);
   if (attr) {
     attr.name.value = name;
     attr.value =
@@ -28,22 +35,16 @@ export function setAttribute(tag: ITag, name: string, value?: string): void {
   } else {
     tag.attributes.push(createAttribute(name, value));
   }
-  if (tag.attributeMap) {
-    tag.attributeMap[name] = findAttribute(tag, name) as IAttribute;
-  }
 }
 
 /**
- * Remove all tag attributes with the provided name and keep attributeMap in sync when it exists.
+ * Remove all attributes with this exact name.
  */
 export function removeAttribute(tag: ITag, name: string): void {
   for (let index = tag.attributes.length - 1; index >= 0; index--) {
     if (tag.attributes[index].name.value === name) {
       tag.attributes.splice(index, 1);
     }
-  }
-  if (tag.attributeMap) {
-    delete tag.attributeMap[name];
   }
 }
 
@@ -109,10 +110,6 @@ function stringifyAttribute(attr: IAttribute): string {
     return `${attr.name.value}=${attr.value.value}`;
   }
   return `${attr.name.value}=${attr.value.quote}${attr.value.value}${attr.value.quote}`;
-}
-
-function findAttribute(tag: ITag, name: string): IAttribute | undefined {
-  return tag.attributes.find((attr) => attr.name.value === name);
 }
 
 function createAttribute(name: string, value?: string): IAttribute {

@@ -18,4 +18,10 @@ for (const api of [esm, cjs, browser.Html5parser]) {
   const ast = api.parse(html);
   assert.equal(ast[1].type, api.SyntaxKind.Tag);
   assert.equal(api.stringify(ast), html);
+  const rect = ast[1].body[0];
+  assert.equal(api.getAttribute(rect, 'width'), rect.attributes[0]);
+  api.setAttribute(rect, 'width', '20');
+  assert.equal(api.getAttribute(rect, 'width').value.value, '20');
+  api.removeAttribute(rect, 'width');
+  assert.equal(api.getAttribute(rect, 'width'), undefined);
 }
