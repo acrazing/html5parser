@@ -119,6 +119,33 @@ const cases: ICase[] = [
     ],
   },
   {
+    name: 'trailing slash in an unquoted attribute value',
+    input: '<img src=x/>',
+    tokens: [
+      token('img', TokenKind.OpenTag, 1),
+      token(' ', TokenKind.Whitespace),
+      token('src', TokenKind.AttrValueNq),
+      token('=', TokenKind.AttrValueEq),
+      token('x/', TokenKind.AttrValueNq),
+      token('', TokenKind.OpenTagEnd),
+    ],
+  },
+  {
+    name: 'interior URL slashes retain their token boundaries',
+    input: '<a href=/a/b/>',
+    tokens: [
+      token('a', TokenKind.OpenTag, 1),
+      token(' ', TokenKind.Whitespace),
+      token('href', TokenKind.AttrValueNq),
+      token('=', TokenKind.AttrValueEq),
+      token('/', TokenKind.AttrValueNq),
+      token('a', TokenKind.AttrValueNq),
+      token('/', TokenKind.AttrValueNq),
+      token('b/', TokenKind.AttrValueNq),
+      token('', TokenKind.OpenTagEnd),
+    ],
+  },
+  {
     name: 'normal doctype',
     input: '<!doctype html>',
     tokens: [
@@ -273,6 +300,19 @@ describe('malformed doctypes', () => {
 });
 
 describe('simple cases', () => {
+  it('preserves offsets when scanning long text and quoted values through EOF', () => {
+    const content = '文本 <&> '.repeat(100);
+    for (const quote of ["'", '"']) {
+      const input = '<a x=' + quote + content;
+      assert.deepStrictEqual(
+        tokenize(input).pop(),
+        fixedToken(quote + content, TokenKind.Literal, 5),
+      );
+    }
+    const text = '文本 & '.repeat(100);
+    assert.deepStrictEqual(tokenize(text), [fixedToken(text, TokenKind.Literal, 0)]);
+  });
+
   for (const _case of cases) {
     it(`case "${_case.name}"`, () => {
       const tokens = tokenize(_case.input);

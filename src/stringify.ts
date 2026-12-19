@@ -6,12 +6,20 @@
 import { selfCloseTags } from './config';
 import { SyntaxKind } from './types';
 import type { IAttribute, INode, ITag } from './types';
+import { walk } from './walk';
 
 /**
- * Set a tag attribute and keep attributeMap in sync when it exists.
+ * Return the first attribute with this exact name, or undefined if absent.
+ */
+export function getAttribute(tag: ITag, name: string): IAttribute | undefined {
+  return tag.attributes.find((attr) => attr.name.value === name);
+}
+
+/**
+ * Update the first attribute with this exact name or append a new one.
  */
 export function setAttribute(tag: ITag, name: string, value?: string): void {
-  const attr = findAttribute(tag, name);
+  const attr = getAttribute(tag, name);
   if (attr) {
     attr.name.value = name;
     attr.value =
@@ -27,13 +35,10 @@ export function setAttribute(tag: ITag, name: string, value?: string): void {
   } else {
     tag.attributes.push(createAttribute(name, value));
   }
-  if (tag.attributeMap) {
-    tag.attributeMap[name] = findAttribute(tag, name) as IAttribute;
-  }
 }
 
 /**
- * Remove all tag attributes with the provided name and keep attributeMap in sync when it exists.
+ * Remove all attributes with this exact name.
  */
 export function removeAttribute(tag: ITag, name: string): void {
   for (let index = tag.attributes.length - 1; index >= 0; index--) {
@@ -41,34 +46,39 @@ export function removeAttribute(tag: ITag, name: string): void {
       tag.attributes.splice(index, 1);
     }
   }
-  if (tag.attributeMap) {
-    delete tag.attributeMap[name];
-  }
 }
 
 /**
  * Serialize parsed AST nodes back to HTML.
  */
 export function stringify(ast: INode | INode[]): string {
-  if (Array.isArray(ast)) {
-    return ast.map(stringifyNode).join('');
-  }
-  return stringifyNode(ast);
+  let html = '';
+  walk(Array.isArray(ast) ? ast : [ast], {
+    enter(node) {
+      html += node.type === SyntaxKind.Text ? node.value : stringifyTagStart(node);
+    },
+    leave(node) {
+      if (node.type === SyntaxKind.Text || node.body === null || node.close === null) {
+        return;
+      }
+      if (node.name === '!--') {
+        html += '-->';
+      } else if (node.name === '!' || node.name === '') {
+        html += '>';
+      } else if (node.body) {
+        html += `</${node.rawName}>`;
+      }
+    },
+  });
+  return html;
 }
 
-function stringifyNode(node: INode): string {
-  if (node.type === SyntaxKind.Text) {
-    return node.value;
-  }
-  return stringifyTag(node);
-}
-
-function stringifyTag(tag: ITag): string {
+function stringifyTagStart(tag: ITag): string {
   if (tag.body === null) {
     return stringifyOpenTag(tag, '');
   }
   if (tag.name === '!--' || tag.name === '!' || tag.name === '') {
-    return stringifySpecialTag(tag);
+    return '<' + tag.name;
   }
 
   if (tag.body === void 0) {
@@ -81,22 +91,13 @@ function stringifyTag(tag: ITag): string {
     const lastValue = tag.attributes[tag.attributes.length - 1]?.value;
     return stringifyOpenTag(tag, lastValue && lastValue.quote === void 0 ? ' />' : '/>');
   }
-  const close = tag.close === null ? '' : `</${tag.rawName}>`;
-  return stringifyOpenTag(tag) + stringify(tag.body) + close;
-}
-
-function stringifySpecialTag(tag: ITag): string {
-  const body = tag.body ? stringify(tag.body) : '';
-  if (tag.name === '!--') {
-    return `<!--${body}${tag.close === null ? '' : '-->'}`;
-  }
-  if (tag.name === '!') {
-    return `<!${body}${tag.close === null ? '' : '>'}`;
-  }
-  return `<${body}${tag.close === null ? '' : '>'}`;
+  return stringifyOpenTag(tag);
 }
 
 function stringifyOpenTag(tag: ITag, terminator = '>'): string {
+  if (!tag.attributes.length) {
+    return `<${tag.rawName}${terminator}`;
+  }
   const attrs = tag.attributes.map(stringifyAttribute).join(' ');
   return `<${tag.rawName}${attrs ? ` ${attrs}` : ''}${terminator}`;
 }
@@ -109,10 +110,6 @@ function stringifyAttribute(attr: IAttribute): string {
     return `${attr.name.value}=${attr.value.value}`;
   }
   return `${attr.name.value}=${attr.value.quote}${attr.value.value}${attr.value.quote}`;
-}
-
-function findAttribute(tag: ITag, name: string): IAttribute | undefined {
-  return tag.attributes.find((attr) => attr.name.value === name);
 }
 
 function createAttribute(name: string, value?: string): IAttribute {

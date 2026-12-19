@@ -98,10 +98,6 @@ export interface ITag extends IBaseNode {
    */
   attributes: IAttribute[];
   /**
-   * Attribute lookup map when ParseOptions.setAttributeMap is true.
-   */
-  attributeMap: Record<string, IAttribute> | undefined;
-  /**
    * Child nodes for paired tags, undefined for self-closed tags, or null when the opening tag is incomplete.
    */
   body: Array<ITag | IText> | undefined | null;
