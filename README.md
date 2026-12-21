@@ -20,6 +20,7 @@
   - [parse()](#parseinput)
   - [stringify()](#stringifyast)
   - Utilities
+  - [Attribute helpers](#attribute-helpers)
   - [walk()](#walkast-options)
 - [Warnings](#warnings)
 - [Benchmark](#benchmark)
@@ -114,10 +115,8 @@ function parse(input: string, options?: ParseOptions): INode[];
 
   ```typescript jsx
   interface ParseOptions {
-    // create tag's attributes map
-    // if true, will set ITag.attributeMap property
-    // as a `Record<string, IAttribute>`
-    setAttributeMap: boolean;
+    // Treat noscript content as raw text. Defaults to true.
+    scriptingEnabled?: boolean;
   }
   ```
 
@@ -139,10 +138,6 @@ function parse(input: string, options?: ParseOptions): INode[];
     // original case tag name, Div
     rawName: string;
     attributes: IAttribute[];
-    // the attribute map, if `options.setAttributeMap` is `true`
-    // this will be a Record, key is the attribute name literal,
-    // value is the attribute self.
-    attributeMap: Record<string, IAttribute> | undefined;
     body:
       | Array<ITag | IText> // with close tag
       | undefined // self closed
@@ -211,14 +206,31 @@ function stringify(ast: INode | INode[]): string;
 `stringify` is a serializer, not a sanitizer. Text and attribute values are
 emitted as-is, so escape user-created values before adding them to the AST.
 Opening tag whitespace is normalized, and attributes are serialized from
-`ITag.attributes` in order. `ITag.attributeMap` is only a lookup view.
+`ITag.attributes` in order.
 
-Use `setAttribute` and `removeAttribute` to update a tag's serialized
-attributes:
+### Attribute helpers
 
 ```typescript jsx
+function getAttribute(tag: ITag, name: string): IAttribute | undefined;
 function setAttribute(tag: ITag, name: string, value?: string): void;
 function removeAttribute(tag: ITag, name: string): void;
+```
+
+All three helpers match names exactly, including case. `getAttribute` returns the
+first matching object in `tag.attributes`, or `undefined` if the attribute is
+absent. A boolean attribute such as `disabled` has an object with an undefined
+`value`. `setAttribute` updates the first match or appends a new attribute.
+`removeAttribute` removes all matches.
+
+```typescript
+import { getAttribute, parse, removeAttribute, setAttribute, SyntaxKind } from 'html5parser';
+
+const [link] = parse('<a href="/docs/" hidden>Docs</a>');
+if (link.type === SyntaxKind.Tag) {
+  const href = getAttribute(link, 'href')?.value?.value; // '/docs/'
+  setAttribute(link, 'href', '/guide/');
+  removeAttribute(link, 'hidden');
+}
 ```
 
 ### walk(ast, options)

@@ -9,21 +9,17 @@ import type { IToken } from './tokenize';
 import { SyntaxKind } from './types';
 import type { IAttribute, IAttributeValue, INode, ITag, IText } from './types';
 import { getLineRanges, getPosition } from './utils';
-import { walk } from './walk';
 
 interface IContext {
   parent: IContext | undefined;
   tag: ITag;
+  svgChildren: boolean;
 }
 
 /**
  * Options that control AST construction.
  */
 export interface ParseOptions {
-  /**
-   * Populate each tag node with an attribute lookup map.
-   */
-  setAttributeMap?: boolean;
   /**
    * Treat noscript content as RAWTEXT when true, matching HTML parsers with scripting enabled.
    */
@@ -34,12 +30,12 @@ let index: number;
 let count: number;
 let tokens: IToken[];
 let tagChain: IContext | undefined;
+let openCounts: Map<string, number> | undefined;
 let nodes: INode[];
 let token: IToken;
 let node: IText | undefined;
 let buffer: string;
 let lines: number[] | undefined;
-let parseOptions: ParseOptions | undefined;
 
 function init(input?: string, options?: ParseOptions) {
   if (input === void 0) {
@@ -55,31 +51,59 @@ function init(input?: string, options?: ParseOptions) {
   }
   index = 0;
   tagChain = void 0;
+  openCounts = void 0;
   nodes = [];
   token = void 0 as any;
   node = void 0;
   lines = void 0;
-  parseOptions = options;
 }
 
 function pushNode(_node: ITag | IText) {
-  if (!tagChain) {
-    nodes.push(_node);
-  } else if (
+  while (
+    tagChain &&
     _node.type === SyntaxKind.Tag &&
     _node.name === tagChain.tag.name &&
     noNestedTags.has(_node.name)
   ) {
-    tagChain = tagChain.parent;
-    pushNode(_node);
+    popTagChain(tagChain);
+  }
+  if (!tagChain) {
+    nodes.push(_node);
   } else if (tagChain.tag.body) {
     tagChain.tag.end = _node.end;
     tagChain.tag.body.push(_node);
   }
 }
 
+function countOpenTag(counts: Map<string, number>, name: string) {
+  counts.set(name, (counts.get(name) ?? 0) + 1);
+}
+
+function popTagChain(context: IContext) {
+  tagChain = context.parent;
+  if (openCounts) {
+    const name = context.tag.name;
+    const count = openCounts.get(name)!;
+    if (count === 1) {
+      openCounts.delete(name);
+    } else {
+      openCounts.set(name, count - 1);
+    }
+  }
+}
+
 function pushTagChain(tag: ITag) {
-  tagChain = { parent: tagChain, tag: tag };
+  // Children of SVG integration points use HTML rules again.
+  const svgChildren =
+    tag.name === 'svg' ||
+    (tagChain?.svgChildren === true &&
+      tag.name !== 'foreignobject' &&
+      tag.name !== 'desc' &&
+      tag.name !== 'title');
+  tagChain = { parent: tagChain, tag, svgChildren };
+  if (openCounts) {
+    countOpenTag(openCounts, tag.name);
+  }
   node = void 0;
 }
 
@@ -96,7 +120,6 @@ function createTag(): ITag {
     name: token.value,
     rawName: buffer.substring(token.start, token.end),
     attributes: [],
-    attributeMap: void 0,
     body: null,
     close: null,
   };
@@ -144,13 +167,6 @@ function unexpected() {
   );
 }
 
-function buildAttributeMap(tag: ITag) {
-  tag.attributeMap = {};
-  for (const attr of tag.attributes) {
-    tag.attributeMap[attr.name.value] = attr;
-  }
-}
-
 const enum OpenTagState {
   BeforeAttr,
   InName,
@@ -172,7 +188,11 @@ function parseOpenTag() {
       return;
     } else {
       token = tokens[++index];
-      if (token.type !== TokenKind.OpenTagEnd) {
+      if (token.type === TokenKind.OpenTagEnd) {
+        if (tag.name === '!--') {
+          tag.body = [];
+        }
+      } else {
         node = createLiteral();
         tag.body = [node];
         while (++index < count) {
@@ -194,7 +214,8 @@ function parseOpenTag() {
     if (token.type === TokenKind.OpenTagEnd) {
       tag.end = tag.open.end = token.end + 1;
       tag.open.value = buffer.substring(tag.open.start, tag.open.end);
-      if (token.value === '' && !selfCloseTags.has(tag.name)) {
+      const svgImage = tag.name === 'image' && tagChain?.svgChildren;
+      if (token.value === '' && (svgImage || !selfCloseTags.has(tag.name))) {
         tag.body = [];
         pushTagChain(tag);
       } else {
@@ -247,35 +268,42 @@ function parseOpenTag() {
 }
 
 function parseCloseTag() {
-  let _context = tagChain;
-  while (true) {
-    if (!_context || token.value.trim() === _context.tag.name) {
-      break;
-    }
-    _context = _context.parent;
-  }
-  if (!_context) {
+  const name = token.value.trim();
+  if (!tagChain || (openCounts && !openCounts.has(name))) {
     return;
   }
-  _context.tag.close = createLiteral(
+  let match: IContext | undefined = tagChain;
+  while (match && match.tag.name !== name) {
+    match = match.parent;
+  }
+  if (!match) {
+    // Build this index only after a miss. Further stray end tags can then
+    // be ignored without scanning the entire chain again.
+    openCounts = new Map();
+    for (let current: IContext | undefined = tagChain; current; current = current.parent) {
+      countOpenTag(openCounts, current.tag.name);
+    }
+    return;
+  }
+  match.tag.close = createLiteral(
     token.start - 2,
     token.end + 1,
     buffer.substring(token.start - 2, token.end + 1),
   );
-  _context.tag.end = _context.tag.close.end;
-  _context = _context.parent;
-  tagChain = _context;
+  match.tag.end = match.tag.close.end;
+  if (openCounts) {
+    while (tagChain !== match) {
+      popTagChain(tagChain);
+    }
+  }
+  popTagChain(match);
 }
 
 /**
  * Parse an HTML string into an AST.
  */
 export function parse(input: string, options?: ParseOptions): INode[] {
-  init(input, {
-    setAttributeMap: false,
-    scriptingEnabled: true,
-    ...options,
-  });
+  init(input, options);
   while (index < count) {
     token = tokens[index];
     switch (token.type) {
@@ -302,15 +330,6 @@ export function parse(input: string, options?: ParseOptions): INode[] {
     index++;
   }
   const _nodes = nodes;
-  if (parseOptions?.setAttributeMap) {
-    walk(_nodes, {
-      enter(node: IText | ITag): void {
-        if (node.type === SyntaxKind.Tag) {
-          buildAttributeMap(node);
-        }
-      },
-    });
-  }
   init();
   return _nodes;
 }

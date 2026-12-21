@@ -37,7 +37,6 @@ export function tag(
     name: name,
     rawName: rawName,
     attributes: attributes,
-    attributeMap: undefined,
     body: body,
     close: close,
   };
@@ -347,11 +346,9 @@ describe('parse cases', () => {
   }
 });
 
-describe('parse options', () => {
-  it('should setAttributeMap', () => {
-    const ast = parse(`<div same="1" diff="2" same="3" />`, {
-      setAttributeMap: true,
-    });
+describe('tag attributes', () => {
+  it('keeps duplicate attributes in source order', () => {
+    const ast = parse('<div same="1" diff="2" same="3" />');
     const div = tag(
       '<div same="1" diff="2" same="3" />',
       'div',
@@ -365,11 +362,7 @@ describe('parse options', () => {
       null,
       0,
     );
-    div.attributeMap = {
-      same: div.attributes[2],
-      diff: div.attributes[1],
-    };
-    expect(ast).toEqual([div]);
+    assert.deepStrictEqual(ast, [div]);
   });
 });
 
@@ -413,6 +406,40 @@ describe('malformed doctypes', () => {
   });
 });
 
+describe('end tag lookup', () => {
+  it('keeps nested names and implicit closures in sync after a stray end tag', () => {
+    const html = '<div><div></x><i></div></i><li>a<li>b</li></div><span>c</span>';
+    expect(parse(html)).toMatchObject([
+      {
+        name: 'div',
+        body: [
+          { name: 'div', body: [{ name: 'i', close: null }], close: { value: '</div>' } },
+          { name: 'li', close: null },
+          { name: 'li', close: { value: '</li>' } },
+        ],
+        close: { value: '</div>' },
+      },
+      { name: 'span', body: [{ value: 'c' }], close: { value: '</span>' } },
+    ]);
+  });
+});
+
+describe('unquoted URLs', () => {
+  for (const url of ['/docs/', ' /', '/search?q=docs/']) {
+    it(`keeps the URL and link boundaries for href=${url}`, () => {
+      expect(parse(`<a href=${url}>More</a> text`)).toMatchObject([
+        {
+          name: 'a',
+          attributes: [{ value: { value: url.trim() } }],
+          body: [{ value: 'More' }],
+          close: { value: '</a>' },
+        },
+        { value: ' text' },
+      ]);
+    });
+  }
+});
+
 describe('void elements', () => {
   for (const tagName of ['basefont', 'bgsound', 'command', 'frame', 'image', 'keygen']) {
     it(`parses ${tagName} as a void element`, () => {
@@ -423,6 +450,35 @@ describe('void elements', () => {
       ]);
     });
   }
+
+  it('preserves SVG image children and their following siblings', () => {
+    const [svg] = parse('<svg><g><image><title>x</title></image><circle/></g></svg>');
+    assertTagNode(svg);
+    expect(svg.body).toMatchObject([
+      {
+        name: 'g',
+        body: [
+          { name: 'image', body: [{ name: 'title' }], close: { value: '</image>' } },
+          { name: 'circle' },
+        ],
+      },
+    ]);
+  });
+
+  it('uses HTML image behavior inside foreignObject and after SVG', () => {
+    const input = '<svg><foreignObject><image>x</foreignObject><image></image></svg><image>y';
+    expect(parse(input)).toMatchObject([
+      {
+        name: 'svg',
+        body: [
+          { name: 'foreignobject', body: [{ name: 'image', body: undefined }, { value: 'x' }] },
+          { name: 'image', body: [] },
+        ],
+      },
+      { name: 'image', body: undefined },
+      { value: 'y' },
+    ]);
+  });
 });
 
 function assertTagNode(node: INode): asserts node is ITag {
@@ -469,6 +525,13 @@ describe('text element modes', () => {
     assert.strictEqual(ast[0].body.length, 1);
     assertTagNode(ast[0].body[0]);
     assert.strictEqual(ast[0].body[0].name, 'span');
+  });
+
+  it('recognizes a textarea closing tag immediately after a literal less-than sign', () => {
+    expect(parse('<textarea>1 <</textarea><b>ok</b>')).toMatchObject([
+      { name: 'textarea', body: [text('1 <', 10)], close: text('</textarea>', 13) },
+      { name: 'b', body: [text('ok', 27)] },
+    ]);
   });
 
   it('ignores a leading LF in textarea content', () => {
